@@ -27,7 +27,7 @@ function body(): array
 {
     $decoded = json_decode(file_get_contents('php://input'), true);
     if (!is_array($decoded)) {
-        throw new ApiException('Invalid JSON request body.');
+        throw new ApiException('Isi permintaan tidak valid.');
     }
     return $decoded;
 }
@@ -36,7 +36,7 @@ function requireMethod(string $method): void
 {
     if ($_SERVER['REQUEST_METHOD'] !== $method) {
         header('Allow: ' . $method);
-        throw new ApiException('Method not allowed.', 405);
+        throw new ApiException('Metode permintaan tidak diizinkan.', 405);
     }
 }
 
@@ -44,10 +44,10 @@ function requireUser(?string $role = null): array
 {
     $user = $_SESSION['user'] ?? null;
     if (!is_array($user)) {
-        throw new ApiException('Please sign in to continue.', 401);
+        throw new ApiException('Silakan masuk untuk melanjutkan.', 401);
     }
     if ($role !== null && $user['role'] !== $role) {
-        throw new ApiException('You do not have permission to do that.', 403);
+        throw new ApiException('Anda tidak memiliki izin untuk melakukan tindakan ini.', 403);
     }
     return $user;
 }
@@ -57,23 +57,39 @@ function requireCsrf(): void
     $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     $expected = $_SESSION['csrf_token'] ?? '';
     if (!is_string($expected) || $expected === '' || !is_string($token) || $token === '' || !hash_equals($expected, $token)) {
-        throw new ApiException('Your session expired. Refresh the page and try again.', 403);
+        throw new ApiException('Sesi Anda berakhir. Muat ulang halaman, lalu coba lagi.', 403);
     }
+}
+
+function fieldLabel(string $key): string
+{
+    $labels = [
+        'location_name' => 'Nama lokasi',
+        'type_name' => 'Nama jenis sampah',
+        'description' => 'Keterangan',
+        'address' => 'Alamat',
+        'waste_volume' => 'volume sampah',
+        'full_name' => 'Nama lengkap',
+        'phone_number' => 'Nomor telepon',
+        'report_description' => 'Keterangan laporan',
+    ];
+    return $labels[$key] ?? ucfirst(str_replace('_', ' ', $key));
 }
 
 function textValue(array $input, string $key, int $maxLength, bool $required = true): string
 {
     $rawValue = $input[$key] ?? '';
+    $label = fieldLabel($key);
     if (!is_string($rawValue) && !is_numeric($rawValue)) {
-        throw new ApiException(ucfirst(str_replace('_', ' ', $key)) . ' must be text.');
+        throw new ApiException($label . ' harus berupa teks.');
     }
     $value = trim((string)$rawValue);
     if ($required && $value === '') {
-        throw new ApiException(ucfirst(str_replace('_', ' ', $key)) . ' is required.');
+        throw new ApiException($label . ' wajib diisi.');
     }
     $length = function_exists('mb_strlen') ? mb_strlen($value) : strlen($value);
     if ($length > $maxLength) {
-        throw new ApiException(ucfirst(str_replace('_', ' ', $key)) . ' is too long.');
+        throw new ApiException($label . ' terlalu panjang.');
     }
     return $value;
 }
@@ -82,7 +98,7 @@ function positiveNumber(array $input, string $key, float $maximum): float
 {
     $value = filter_var($input[$key] ?? null, FILTER_VALIDATE_FLOAT);
     if ($value === false || $value <= 0 || $value > $maximum) {
-        throw new ApiException('Enter a valid ' . str_replace('_', ' ', $key) . '.');
+        throw new ApiException('Masukkan ' . fieldLabel($key) . ' yang valid.');
     }
     return (float)$value;
 }
@@ -92,7 +108,7 @@ function coordinates(array $input): array
     $lat = filter_var($input['latitude'] ?? null, FILTER_VALIDATE_FLOAT);
     $lng = filter_var($input['longitude'] ?? null, FILTER_VALIDATE_FLOAT);
     if ($lat === false || $lng === false || $lat < -2.35 || $lat > -1.95 || $lng < 105.9 || $lng > 106.3) {
-        throw new ApiException('Choose a valid point in the Pangkalpinang area.');
+        throw new ApiException('Pilih titik lokasi yang valid di wilayah Pangkalpinang.');
     }
     return [(float)$lat, (float)$lng];
 }
@@ -205,7 +221,7 @@ function saveAdminRecord(PDO $pdo, array $input): array
         $typeId = filter_var($input['type_id'] ?? null, FILTER_VALIDATE_INT);
         $status = (string)($input['status'] ?? '');
         if ($typeId === false || $typeId < 1 || !statusValue($status)) {
-            throw new ApiException('Choose a valid waste type and status.');
+            throw new ApiException('Pilih jenis sampah dan status yang valid.');
         }
         if ($id) {
             $statement = $pdo->prepare(
@@ -226,12 +242,12 @@ function saveAdminRecord(PDO $pdo, array $input): array
         $role = (string)($input['role'] ?? '');
         $password = (string)($input['password'] ?? '');
         if (!preg_match('/^[0-9+() -]{7,20}$/', $phone) || !in_array($role, ['masyarakat', 'petugas', 'admin'], true)) {
-            throw new ApiException('Enter a valid phone number and role.');
+            throw new ApiException('Masukkan nomor telepon dan peran yang valid.');
         }
         if ($id) {
             if ($password !== '') {
                 if (strlen($password) < 8) {
-                    throw new ApiException('Passwords must contain at least 8 characters.');
+                    throw new ApiException('Kata sandi harus terdiri dari minimal 8 karakter.');
                 }
                 $statement = $pdo->prepare(
                     'UPDATE users SET full_name = ?, phone_number = ?, role = ?, password = ? WHERE user_id = ?'
@@ -245,7 +261,7 @@ function saveAdminRecord(PDO $pdo, array $input): array
             }
         } else {
             if (strlen($password) < 8) {
-                throw new ApiException('Passwords must contain at least 8 characters.');
+                throw new ApiException('Kata sandi harus terdiri dari minimal 8 karakter.');
             }
             $statement = $pdo->prepare(
                 'INSERT INTO users (full_name, phone_number, role, password) VALUES (?, ?, ?, ?)'
@@ -253,9 +269,9 @@ function saveAdminRecord(PDO $pdo, array $input): array
             $statement->execute([$name, $phone, $role, password_hash($password, PASSWORD_DEFAULT)]);
         }
     } else {
-        throw new ApiException('Unknown admin record type.');
+        throw new ApiException('Jenis data admin tidak dikenal.');
     }
-    return ['message' => 'Record saved.'];
+    return ['message' => 'Data berhasil disimpan.'];
 }
 
 function deleteAdminRecord(PDO $pdo, array $input): array
@@ -263,7 +279,7 @@ function deleteAdminRecord(PDO $pdo, array $input): array
     $entity = (string)($input['entity'] ?? '');
     $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT);
     if ($id === false || $id < 1) {
-        throw new ApiException('Choose a valid record.');
+        throw new ApiException('Pilih data yang valid.');
     }
     $tables = [
         'type' => ['waste_types', 'type_id'],
@@ -271,15 +287,15 @@ function deleteAdminRecord(PDO $pdo, array $input): array
         'user' => ['users', 'user_id'],
     ];
     if (!isset($tables[$entity])) {
-        throw new ApiException('Unknown admin record type.');
+        throw new ApiException('Jenis data admin tidak dikenal.');
     }
     [$table, $key] = $tables[$entity];
     $statement = $pdo->prepare("DELETE FROM {$table} WHERE {$key} = ?");
     $statement->execute([$id]);
     if ($statement->rowCount() === 0) {
-        throw new ApiException('Record not found.', 404);
+        throw new ApiException('Data tidak ditemukan.', 404);
     }
-    return ['message' => 'Record deleted.'];
+    return ['message' => 'Data berhasil dihapus.'];
 }
 
 session_set_cookie_params([
@@ -333,7 +349,7 @@ try {
             requireUser('admin');
             respond(adminData(db()));
         }
-        throw new ApiException('Unknown action.', 404);
+        throw new ApiException('Tindakan tidak dikenal.', 404);
     }
 
     requireMethod('POST');
@@ -349,7 +365,7 @@ try {
         $statement->execute([$phone]);
         $user = $statement->fetch();
         if (!$user || !password_verify($password, $user['password'])) {
-            throw new ApiException('Phone number or password is incorrect.', 401);
+            throw new ApiException('Nomor telepon atau kata sandi salah.', 401);
         }
         session_regenerate_id(true);
         $_SESSION['user'] = [
@@ -391,7 +407,7 @@ try {
         );
         $statement->execute([$user['user_id'], $locationId, $description]);
         $pdo->commit();
-        respond(['message' => 'Your report has been submitted.', 'location_id' => $locationId], 201);
+        respond(['message' => 'Laporan Anda berhasil dikirim.', 'location_id' => $locationId], 201);
     }
 
     if ($action === 'collection_update') {
@@ -399,13 +415,13 @@ try {
         $locationId = filter_var($input['location_id'] ?? null, FILTER_VALIDATE_INT);
         $status = (string)($input['status'] ?? '');
         if ($locationId === false || $locationId < 1 || !in_array($status, ['proses', 'selesai'], true)) {
-            throw new ApiException('Choose a valid task and handling status.');
+            throw new ApiException('Pilih tugas dan status penanganan yang valid.');
         }
         $notes = textValue($input, 'description', 5000, false);
         $collectionDate = trim((string)($input['collection_date'] ?? ''));
         $date = DateTime::createFromFormat('Y-m-d\TH:i', $collectionDate);
         if (!$date) {
-            throw new ApiException('Choose a valid collection date and time.');
+            throw new ApiException('Pilih tanggal dan waktu penanganan yang valid.');
         }
         $pdo->beginTransaction();
         $lock = $pdo->prepare("SELECT status FROM waste_locations WHERE location_id = ? FOR UPDATE");
@@ -417,7 +433,7 @@ try {
         }
         if (!in_array($lockedLocation['status'], ['belum_ditangani', 'proses'], true)) {
             $pdo->rollBack();
-            throw new ApiException('This waste point has already been completed.', 409);
+            throw new ApiException('Titik sampah ini sudah selesai ditangani.', 409);
         }
         $statement = $pdo->prepare(
             'INSERT INTO collection_records (location_id, user_id, collection_date, description, status)
@@ -427,7 +443,7 @@ try {
         $statement = $pdo->prepare('UPDATE waste_locations SET status = ? WHERE location_id = ?');
         $statement->execute([$status, $locationId]);
         $pdo->commit();
-        respond(['message' => 'Handling update saved.']);
+        respond(['message' => 'Pembaruan penanganan berhasil disimpan.']);
     }
 
     if ($action === 'verify_report') {
@@ -435,7 +451,7 @@ try {
         $reportId = filter_var($input['report_id'] ?? null, FILTER_VALIDATE_INT);
         $status = (string)($input['report_status'] ?? '');
         if ($reportId === false || $reportId < 1 || !in_array($status, ['diverifikasi', 'ditolak'], true)) {
-            throw new ApiException('Choose a valid report and verification status.');
+            throw new ApiException('Pilih laporan dan status verifikasi yang valid.');
         }
         $statement = $pdo->prepare('UPDATE waste_reports SET report_status = ? WHERE report_id = ?');
         $statement->execute([$status, $reportId]);
@@ -446,7 +462,7 @@ try {
                 throw new ApiException('Report not found.', 404);
             }
         }
-        respond(['message' => 'Report verification updated.']);
+        respond(['message' => 'Status verifikasi laporan berhasil diperbarui.']);
     }
 
     if ($action === 'admin_save') {
@@ -457,7 +473,7 @@ try {
         requireUser('admin');
         respond(deleteAdminRecord($pdo, $input));
     }
-    throw new ApiException('Unknown action.', 404);
+    throw new ApiException('Tindakan tidak dikenal.', 404);
 } catch (ApiException $exception) {
     respond(['error' => $exception->getMessage()], $exception->httpStatus);
 } catch (PDOException $exception) {
@@ -465,7 +481,7 @@ try {
         $pdo->rollBack();
     }
     error_log('TitikBersih API database error: ' . $exception->getMessage());
-    respond(['error' => 'The request could not be completed. Check for duplicate data or related records.'], 409);
+    respond(['error' => 'Permintaan tidak dapat diproses. Periksa kemungkinan data duplikat atau keterkaitan dengan data lain.'], 409);
 } catch (RuntimeException $exception) {
     error_log('TitikBersih API configuration error: ' . $exception->getMessage());
     respond(['error' => $exception->getMessage()], 503);
@@ -474,5 +490,5 @@ try {
         $pdo->rollBack();
     }
     error_log('TitikBersih API error: ' . $exception->getMessage());
-    respond(['error' => 'An unexpected error occurred. Please try again.'], 500);
+    respond(['error' => 'Terjadi kesalahan. Silakan coba lagi.'], 500);
 }

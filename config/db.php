@@ -27,7 +27,7 @@ function db(): PDO
         );
     } catch (PDOException $exception) {
         error_log('TitikBersih database connection failed: ' . $exception->getMessage());
-        throw new RuntimeException('Database unavailable. Check config/db.php and import database.sql.', 0, $exception);
+        throw new RuntimeException('Basis data tidak tersedia. Periksa config/db.php dan impor database.sql.', 0, $exception);
     }
 
     return $connection;
