@@ -4,6 +4,9 @@ CREATE DATABASE IF NOT EXISTS db_pemetaan_sampah
 USE db_pemetaan_sampah;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS user_badges;
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS report_confirmations;
 DROP TABLE IF EXISTS collection_records;
 DROP TABLE IF EXISTS waste_reports;
 DROP TABLE IF EXISTS waste_locations;
@@ -17,6 +20,7 @@ CREATE TABLE users (
     phone_number VARCHAR(20) NOT NULL,
     role ENUM('masyarakat', 'petugas', 'admin') NOT NULL,
     password VARCHAR(255) NOT NULL,
+    points INT UNSIGNED NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id),
     UNIQUE KEY uq_users_phone_number (phone_number)
@@ -37,6 +41,8 @@ CREATE TABLE waste_locations (
     waste_volume DECIMAL(10,2) NOT NULL,
     status ENUM('belum_ditangani', 'proses', 'selesai') NOT NULL DEFAULT 'belum_ditangani',
     location POINT NOT NULL,
+    before_photo VARCHAR(255) NULL,
+    after_photo VARCHAR(255) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (location_id),
     SPATIAL INDEX spx_waste_locations_location (location),
@@ -52,6 +58,8 @@ CREATE TABLE waste_reports (
     report_description TEXT NOT NULL,
     report_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     report_status ENUM('menunggu', 'diverifikasi', 'ditolak') NOT NULL DEFAULT 'menunggu',
+    submission_points_awarded TINYINT(1) NOT NULL DEFAULT 0,
+    completion_bonus_awarded TINYINT(1) NOT NULL DEFAULT 0,
     PRIMARY KEY (report_id),
     KEY idx_waste_reports_user (user_id),
     KEY idx_waste_reports_location (location_id),
@@ -62,6 +70,48 @@ CREATE TABLE waste_reports (
     CONSTRAINT fk_waste_reports_location
         FOREIGN KEY (location_id) REFERENCES waste_locations (location_id)
         ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE report_confirmations (
+    report_id INT NOT NULL,
+    user_id INT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (report_id, user_id),
+    KEY idx_report_confirmations_user (user_id),
+    CONSTRAINT fk_report_confirmations_report
+        FOREIGN KEY (report_id) REFERENCES waste_reports (report_id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    CONSTRAINT fk_report_confirmations_user
+        FOREIGN KEY (user_id) REFERENCES users (user_id)
+        ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE notifications (
+    notification_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    report_id INT NOT NULL,
+    status VARCHAR(30) NOT NULL,
+    message VARCHAR(255) NOT NULL,
+    is_read TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (notification_id),
+    KEY idx_notifications_user_unread (user_id, is_read, created_at),
+    CONSTRAINT fk_notifications_user
+        FOREIGN KEY (user_id) REFERENCES users (user_id)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    CONSTRAINT fk_notifications_report
+        FOREIGN KEY (report_id) REFERENCES waste_reports (report_id)
+        ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE user_badges (
+    user_id INT NOT NULL,
+    badge_key VARCHAR(40) NOT NULL,
+    awarded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, badge_key),
+    CONSTRAINT fk_user_badges_user
+        FOREIGN KEY (user_id) REFERENCES users (user_id)
+        ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE collection_records (
@@ -106,7 +156,10 @@ VALUES
 INSERT INTO waste_reports (report_id, user_id, location_id, report_description, report_status) VALUES
 (1, 1, 1, 'Several bags of mixed waste have accumulated beside the public garden entrance.', 'menunggu'),
 (2, 1, 2, 'Plastic packaging and food waste are building up near the market loading area.', 'diverifikasi'),
-(3, 1, 4, 'A pile of household waste has been left beside the roadside for several days.', 'menunggu');
+(3, 1, 4, 'A pile of household waste has been left beside the roadside for several days.', 'menunggu'),
+(4, 1, 3, 'Sampah organik sudah diangkut dan area perlu dipantau kembali.', 'diverifikasi'),
+(5, 1, 5, 'Sampah kemasan menumpuk di tepi jalan kawasan pelabuhan.', 'diverifikasi'),
+(6, 1, 6, 'Sampah rumah tangga ditemukan di jalur hijau Kampung Bintang.', 'diverifikasi');
 
 INSERT INTO collection_records (record_id, location_id, user_id, collection_date, description, status) VALUES
 (1, 2, 2, '2026-11-18 09:30:00', 'Initial collection crew dispatched; sorting and loading in progress.', 'proses'),

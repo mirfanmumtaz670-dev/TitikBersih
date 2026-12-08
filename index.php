@@ -29,6 +29,7 @@ declare(strict_types=1);
             <a href="#map-section" class="nav-link active">Jelajahi Peta</a>
             <a href="#report-section" class="nav-link" id="report-nav">Laporkan Titik Sampah</a>
             <span id="nav-user" class="nav-user hidden"></span>
+            <button type="button" class="notification-button hidden" id="notifications-button" aria-label="Notifikasi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="notification-count hidden" id="notification-count">0</span></button>
             <button type="button" class="button button-outline button-small" id="login-open">Masuk</button>
             <button type="button" class="button button-outline button-small hidden" id="logout-button">Keluar</button>
         </div>
@@ -38,8 +39,10 @@ declare(strict_types=1);
     </nav>
     <div class="mobile-nav hidden" id="mobile-nav">
         <a href="#map-section">Jelajahi Peta</a><a href="#report-section" id="mobile-report-nav">Laporkan Titik Sampah</a>
+        <button type="button" class="hidden" id="mobile-notifications">Notifikasi</button>
         <button type="button" id="mobile-login">Masuk</button><button type="button" class="hidden" id="mobile-logout">Keluar</button>
     </div>
+    <div class="notifications-panel hidden" id="notifications-panel" aria-live="polite"></div>
 </header>
 
 <main>
@@ -78,11 +81,19 @@ declare(strict_types=1);
             <div class="map-panel">
                 <div class="map-toolbar">
                     <div class="map-toolbar-title"><span class="map-toolbar-icon">⌖</span><div><strong>Titik penumpukan sampah</strong><small>Kota Pangkalpinang, Kepulauan Bangka Belitung</small></div></div>
-                    <div class="filters">
-                        <label class="sr-only" for="filter-status">Saring berdasarkan status penanganan</label>
-                        <select id="filter-status"><option value="">Semua status</option><option value="belum_ditangani">Belum Ditangani</option><option value="proses">Sedang Ditangani</option><option value="selesai">Selesai</option></select>
-                        <label class="sr-only" for="filter-type">Saring berdasarkan jenis sampah</label>
-                        <select id="filter-type"><option value="">Semua jenis sampah</option></select>
+                    <div class="map-toolbar-controls">
+                        <div class="filters">
+                            <label class="sr-only" for="filter-status">Saring berdasarkan status penanganan</label>
+                            <select id="filter-status"><option value="">Semua status</option><option value="belum_ditangani">Belum Ditangani</option><option value="proses">Sedang Ditangani</option><option value="selesai">Selesai</option></select>
+                            <label class="sr-only" for="filter-type">Saring berdasarkan jenis sampah</label>
+                            <select id="filter-type"><option value="">Semua jenis sampah</option></select>
+                            <label class="sr-only" for="filter-sort">Urutkan titik</label>
+                            <select id="filter-sort"><option value="">Terbaru</option><option value="confirmations">Paling banyak dikonfirmasi</option></select>
+                        </div>
+                        <div class="map-actions">
+                            <button type="button" class="button button-outline button-small" id="map-gps-button">◎ Lokasi Saya</button>
+                            <button type="button" class="button button-outline button-small" id="heat-toggle" aria-pressed="false">Peta Panas</button>
+                        </div>
                     </div>
                 </div>
                 <div id="map" role="application" aria-label="Peta interaktif titik penumpukan sampah"></div>
@@ -91,6 +102,7 @@ declare(strict_types=1);
             <aside class="map-aside">
                 <div class="aside-card welcome-card"><div class="aside-card-icon">✳</div><div class="section-overline">BERSAMA WARGA</div><h3>Setiap laporan<br>membawa perubahan.</h3><p>Melihat tumpukan sampah? Beri tahu warga dan petugas agar bisa segera ditangani.</p><button class="button button-primary button-full" id="aside-report">＋ &nbsp;Laporkan Titik Sampah</button><div class="aside-footnote">Sudah punya akun? <button type="button" id="aside-login">Masuk di sini</button></div></div>
                 <div class="aside-card guide-card"><div class="section-overline">CARA KERJANYA</div><div class="guide-step"><span>01</span><div><strong>Tandai lokasi</strong><small>Pilih titik yang tepat di peta kota.</small></div></div><div class="guide-step"><span>02</span><div><strong>Ceritakan kondisi</strong><small>Pilih jenis sampah dan tulis keterangannya.</small></div></div><div class="guide-step"><span>03</span><div><strong>Pantau penanganan</strong><small>Lihat perkembangan dari petugas lapangan.</small></div></div></div>
+                <div class="aside-card leaderboard-card"><div class="section-overline">WARGA PALING PEDULI</div><p>Apresiasi untuk warga yang aktif menjaga kebersihan kota.</p><ol id="leaderboard-list"><li class="leaderboard-loading">Memuat kontribusi warga…</li></ol></div>
             </aside>
         </div>
     </section>
@@ -110,6 +122,7 @@ declare(strict_types=1);
                 <label class="field"><span>Perkiraan volume</span><div class="input-suffix"><input name="waste_volume" type="number" min="0.01" max="1000000" step="0.01" placeholder="Contoh: 2,5" required><span>m³ / kg</span></div></label>
                 <label class="field"><span>Keterangan laporan</span><input name="report_description" maxlength="10000" placeholder="Jelaskan kondisi sampah dan akses ke lokasi" required></label>
                 <div class="field field-wide"><span>Tandai lokasi <b class="required-star">*</b></span><div class="coordinate-row"><span class="coordinate-readout" id="coordinate-readout">Klik peta atau gunakan GPS untuk memilih lokasi</span><button type="button" class="button button-outline button-small" id="gps-button">◎ Gunakan lokasi saya</button></div><input type="hidden" name="latitude"><input type="hidden" name="longitude"></div>
+                <label class="field field-wide"><span>Foto kondisi sampah <b class="required-star">*</b></span><input type="file" name="before_photo" id="before-photo" accept="image/jpeg,image/png,image/webp" required><small class="field-hint">JPG, PNG, atau WebP · maksimal 5 MB</small><img class="image-preview hidden" id="before-photo-preview" alt="Pratinjau foto kondisi sampah"></label>
             </div>
             <div class="form-footer"><span>Laporan dapat dipantau melalui akun Anda setelah dikirim.</span><button class="button button-primary" type="submit">Kirim laporan <span aria-hidden="true">→</span></button></div>
         </form>
@@ -124,9 +137,13 @@ declare(strict_types=1);
         <div class="login-help">Belum punya akun warga? Hubungi administrator setempat untuk mendaftar.</div>
     </div>
 </div>
+<div class="modal-backdrop hidden" id="report-detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="detail-card"><button class="icon-close modal-close" type="button" id="detail-close" aria-label="Tutup detail laporan">×</button><div id="report-detail-content"></div></div>
+</div>
 <div class="toast-region" id="toast-region" aria-live="polite"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="assets/js/app.js" defer></script>
 </body>
 </html>

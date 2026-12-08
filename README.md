@@ -4,8 +4,8 @@ A PHP, MySQL, and Leaflet prototype for mapping waste accumulation points and tr
 
 ## Requirements
 
-- Laragon with PHP 8.0+ (PDO MySQL enabled) and MySQL 5.7+ or MariaDB with spatial `POINT` support.
-- Internet access for the Tailwind, Leaflet, OpenStreetMap tile, and Google Fonts CDNs.
+- Laragon with PHP 8.0+ (PDO MySQL, Fileinfo, and file uploads enabled) and MySQL 8.0+ or MariaDB with spatial `POINT` support.
+- Internet access for the Tailwind, Leaflet, Leaflet.heat, OpenStreetMap tile, and Google Fonts CDNs.
 
 ## Run in Laragon
 
@@ -16,6 +16,12 @@ A PHP, MySQL, and Leaflet prototype for mapping waste accumulation points and tr
 5. Visit `http://localhost/TitikBersih/` (or `http://titikbersih.test/` if you have enabled Laragon auto virtual hosts).
 
 The database connection uses PDO and reports connection details to the PHP error log; API responses do not disclose database credentials or SQL errors.
+
+### Updating an existing database
+
+For an existing installation, back up `db_pemetaan_sampah` and run `migrations/20261209_community_features.sql` once. Do not import `database.sql` over existing data. The migration adds points, photo paths, one-time reward flags, report confirmations, notifications, and badges.
+
+Ensure PHP allows uploads up to 5 MB (`upload_max_filesize=5M`, `post_max_size=8M`) and that Apache can write to `uploads/waste/`. Uploaded images are limited to JPG, PNG, or WebP; `.htaccess` disables directory listing and blocks PHP-family scripts in that folder.
 
 ## Demo accounts
 
@@ -32,9 +38,11 @@ Change these prototype credentials before exposing the app beyond a trusted loca
 ## Features
 
 - Public Pangkalpinang map with status/type filters, marker details, Google Maps links, and citywide counts.
-- Citizen report submission with map pin or browser geolocation and report history.
-- Officer task list with collection records that update waste-point status.
-- Admin report verification and master-data management for waste types, locations, and users.
+- Citizen report submission with a required before photo, map pin or browser geolocation, report history, and status notifications.
+- Upvote confirmations, points, profile badges, and a citizen leaderboard.
+- Pin and heatmap views with status/type filters, urgency indicators, and sorting by confirmations.
+- Officer task list with after-cleanup photo uploads, collection records, and notifications when locations change status.
+- Admin report verification, filterable CSV/print-to-PDF exports, and master-data management for waste types, locations, and users.
 - JSON API in `api/index.php`; database connection settings in `config/db.php`.
 
 Coordinates are stored as WKT `POINT(longitude latitude)` values and read with MySQL `ST_X` (longitude) and `ST_Y` (latitude).
